@@ -7,6 +7,13 @@
     <language>en</language>
     <atom:link href="https://mircohardt.github.io/feed.xml" rel="self" type="application/rss+xml" />
     <item>
+      <title>Declarative Prompting: What Prolog Taught Me About Writing Prompts for AI Agents</title>
+      <link>https://mircohardt.github.io/posts/declarative-prompting/</link>
+      <guid isPermaLink="true">https://mircohardt.github.io/posts/declarative-prompting/</guid>
+      <pubDate>Tue, 29 Dec 2026 14:20:00 +0000</pubDate>
+      <description>Design principles for AI agent prompts: Mission Command, mathematical structure, semantic anchoring, self-consistent patterns, ASD-STE100, and blind pairwise testing.</description>
+    </item>
+    <item>
       <title>Interactive SVG &lt;use&gt; Tiles: Chrome Worked, Firefox Failed, and the Spec Sides with Firefox</title>
       <link>https://mircohardt.github.io/posts/svg-use-firefox-spec/</link>
       <guid isPermaLink="true">https://mircohardt.github.io/posts/svg-use-firefox-spec/</guid>

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Declarative Prompting: What Prolog Taught Me About Writing Prompts for AI Agents - Kevin Mirco Hardt</title>
+  <meta name="description" content="Design principles for writing declarative AI agent prompts: Mission Command, mathematical structure, semantic anchoring, self-consistent patterns, ASD-STE100, and blind pairwise testing.">
+  <link rel="canonical" href="https://mircohardt.github.io/posts/declarative-prompting/">
+  <link rel="alternate" type="application/rss+xml" title="Kevin Mirco Hardt" href="https://mircohardt.github.io/feed.xml">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Declarative Prompting: What Prolog Taught Me About Writing Prompts for AI Agents">
+  <meta property="og:description" content="Design principles for writing declarative AI agent prompts: Mission Command, mathematical structure, semantic anchoring, self-consistent patterns, ASD-STE100, and blind pairwise testing.">
+  <meta property="og:url" content="https://mircohardt.github.io/posts/declarative-prompting/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:creator" content="@MircoHardt">
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-header">
+      <a class="site-title" href="../../">Kevin Mirco Hardt</a>
+      <nav class="site-nav" aria-label="Links">
+        <a href="../../">Home</a>
+        <a href="https://github.com/mircohardt">GitHub</a>
+        <a href="https://www.linkedin.com/in/kevin-mirco-hardt/">LinkedIn</a>
+        <a href="https://x.com/MircoHardt">X</a>
+        <a href="../../feed.xml">RSS</a>
+      </nav>
+    </header>
+
+    <main>
+      <article>
+        <h1>Declarative Prompting: What Prolog Taught Me About Writing Prompts for AI Agents</h1>
+        <p class="post-meta">
+          <time datetime="2026-12-29">2026-12-29</time>
+        </p>
+
+        <p>While I was in university, a professor recommended Prolog. I played around with it and thought deeply about the idea behind it: describe <em>what</em> you want, not <em>how</em> to get it.</p>
+
+        <p>Most AI prompts work the opposite way. They are imperative: step-by-step instructions, personas ("act as a senior engineer"), and "do not" lists. When the agent makes a mistake, people add another step or another prohibition.</p>
+
+        <p>With modern coding agents, the declarative promise works in plain English. Most of the principles behind how I write prompts are not new; they come from good leadership and clear communication.</p>
+
+        <h2>1. Use Mission Command (<em>Auftragstaktik</em>) and Omit Implementation Details</h2>
+
+        <p>In Mission Command (<em>Auftragstaktik</em>), headquarters states the end state and purpose, then lets people on the ground decide how to execute. Good delegation works the same way: when someone is supposed to fix a problem, you describe the problem and desired end state instead of prescribing the solution, and use a brief-back to confirm they understood. Including the purpose lets the agent infer many constraints on its own, rather than forcing you to list every one and still miss a case.</p>
+
+        <p>That also means omitting implementation details and file paths unless they are hard user constraints. The worker thread is more of an expert in the code than the delegating human or manager thread, because it studies what is relevant to solve the problem. Prescribing file paths or internal design from above risks stale assumptions and blocks better local decisions.</p>
+
+        <p>Here is a before-and-after from my <code>mission-prompt</code> skill.</p>
+
+        <p><strong>Imperative request:</strong></p>
+        <blockquote>
+          <p>Write a prompt to review pull requests before we merge them. Tell the agent to act as a senior engineer, think carefully, do not leave style nitpicks, do not rewrite unrelated code, and only report bugs that break production or leak user data. Run <code>npm test</code>.</p>
+        </blockquote>
+
+        <p><strong>Declarative mission prompt:</strong></p>
+        <pre><code>A release defect is a code error that breaks production or leaks user data.
+
+There must be a review with the `npm test` result and only release defects in the changes to approve the merge.</code></pre>
+
+        <p>The persona and filler ("think carefully") disappear. Both negative rules turn into one necessary result ("only release defects in the changes"). The user-supplied command (<code>npm test</code>) stays, and the purpose ("to approve the merge") guides edge cases.</p>
+
+        <h2>2. Structure Prompts Like a Mathematical Text</h2>
+
+        <p>Good prompts read like a short mathematical text: definitions first, then the end state and purpose. When a prompt is short, the text itself should be clear enough without boilerplate labels (<code>Goal:</code>, <code>Rules:</code>) or bullet scaffolding. Every sentence adds information the model does not already know and no other sentence repeats.</p>
+
+        <p>In early tests of <code>mission-prompt</code>, one agent slipped into an imperative command and another put the goal before the conditions on a database migration rule. Adding one clause (<em>"has the structure of a mathematical text: definitions first, then the end state and purpose"</em>) fixed both on the same test prompts:</p>
+
+        <pre><code>A safe migration is a database migration with a rollback test that gives a satisfactory result and, if it removes a column, a backup plan.
+
+Each database migration must be a safe migration to keep production in operation and prevent loss of customer data.</code></pre>
+
+        <p>This structure also changes how I debug prompts. When an agent misunderstands the goal, I do not add steps or "do not" clauses. I add a definition for the term in the goal that the agent misread, fixing the root misunderstanding instead of piling on rules.</p>
+
+        <h2>3. Use Semantic Anchors to Delete Rules</h2>
+
+        <p>Language models already know well-documented concepts from their training data. Naming the right concept (a semantic anchor) lets you delete paragraphs of explanation.</p>
+
+        <p>My earlier <code>write-prompt</code> skill had eight bulleted rules covering personas, labels, user outcomes, internal design, reasons, and negative limits. Once I added <strong>Mission Command (<em>Auftragstaktik</em>)</strong> to the first sentence, I deleted the separate rules on internal design, results, and reasons. Those behaviors come with the term.</p>
+
+        <p>The skill shrank to a few sentences and one example. Shorter prompts leave less room for rules to contradict each other and keep the model focused on what actually differs from its defaults.</p>
+
+        <h2>4. Follow the Pattern in the Prompt Itself</h2>
+
+        <p>Agents copy patterns from the text in front of them, not just its instructions. If a skill asks an agent to put definitions first and close with a declarative goal in plain prose, the skill itself must follow that structure. My <code>mission-prompt</code> skill skips labels and bullet lists, puts definitions first, and ends with its own declarative goal: <em>"There must be a mission prompt to make the specific intent of the user clear to the target model."</em></p>
+
+        <p>The same idea applies to examples. Some patterns, like how tightly to compress a request or how to turn prohibitions into a single end state, are hard to catch and express in words. One concrete before-and-after example (such as the pull-request review above) conveys those patterns directly without extra formatting rules.</p>
+
+        <h2>5. Remove Ambiguity With Controlled English (ASD-STE100)</h2>
+
+        <p>When a prompt is two or three sentences long, every imprecise word hurts. I check wording against ASD-STE100 (Simplified Technical English), built for aerospace manuals: active voice, short sentences, and words with one clear meaning.</p>
+
+        <p>Auditing my prompt skill against ASD-STE100 caught subtle friction I would have missed by eye:</p>
+
+        <ul>
+          <li><code>exact</code> became <code>specific</code></li>
+          <li><code>positive</code> and <code>negative</code> (restricted to math and electricity in STE) became necessary results versus what not to do</li>
+          <li><code>technical details</code> became <code>code or system details</code></li>
+        </ul>
+
+        <p>Small wording fixes prevent misinterpretations that compound across multi-agent runs.</p>
+
+        <h2>6. Verify Changes Instead of Trusting Intuition</h2>
+
+        <p>Short prompts are deceptive: a one-sentence edit that looks harmless can shift behavior unexpectedly. Rather than judging edits by feel, I built <a href="https://github.com/mircohardt/prompt-exam-mcp">prompt-exam-mcp</a> to test prompt versions against saved exams with repeat runs and blind pairwise judging (randomized A/B labels, with record IDs and target prompts redacted from the judge).</p>
+
+        <p>A recent edit to <code>mission-prompt</code> showed why this matters. I added a line asking agents to offer a confirmation brief (a brief-back) on large or broad missions before work starts. Across five exams (three examinees per run), mean scores barely moved: <code>8.20</code> to <code>8.13</code>. Looking only at averages, I might have shipped it.</p>
+
+        <p>Blind pairwise judging exposed a clear regression: the new version lost <code>4-0-11</code>. Agents began asking for implementation plans inside the confirmation brief and offered it even on small CLI tasks.</p>
+
+        <p>The fix in version 3 followed the second principle directly. Instead of adding prohibitions against planning, I defined the term at the top of the skill:</p>
+
+        <blockquote>
+          <p>A confirmation brief is a reply from the target model that restates only the mission, boundaries, and open questions for user approval before work starts.</p>
+        </blockquote>
+
+        <p>Then I narrowed the trigger to broad scope or high stakes.</p>
+
+        <hr>
+
+        <p>Prolog's promise was simple: state what must be true, and let the system work out the steps. Most of the rest is good leadership and communication: define your terms, describe the problem and purpose, show the pattern in the prompt itself, leave local code decisions to the agent inspecting the repository, and verify edits empirically.</p>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <a href="../../">All posts</a>
+      <a href="../../feed.xml">RSS Feed</a>
+    </footer>
+  </div>
+</body>
+</html>
