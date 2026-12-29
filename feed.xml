@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Kevin Mirco Hardt</title>
+    <link>https://mircohardt.github.io/</link>
+    <description>Engineering notes by Kevin Mirco Hardt.</description>
+    <language>en</language>
+    <atom:link href="https://mircohardt.github.io/feed.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <title>Interactive SVG &lt;use&gt; Tiles: Chrome Worked, Firefox Failed, and the Spec Sides with Firefox</title>
+      <link>https://mircohardt.github.io/posts/svg-use-firefox-spec/</link>
+      <guid isPermaLink="true">https://mircohardt.github.io/posts/svg-use-firefox-spec/</guid>
+      <pubDate>Tue, 29 Dec 2026 14:00:00 +0000</pubDate>
+      <description>Why JS listeners on SVG &lt;use&gt;-referenced shapes worked in Chrome, failed in Firefox, how cloneNode(true) fixed it, and why SVG 2 now sides with Firefox.</description>
+    </item>
+  </channel>
+</rss>

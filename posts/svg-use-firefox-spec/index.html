@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Interactive SVG &lt;use&gt; Tiles: Chrome Worked, Firefox Failed, and the Spec Sides with Firefox - Kevin Mirco Hardt</title>
+  <meta name="description" content="Why JS listeners on SVG &lt;use&gt;-referenced shapes worked in Chrome, failed in Firefox, how cloneNode(true) fixed it, and why SVG 2 now sides with Firefox.">
+  <link rel="canonical" href="https://mircohardt.github.io/posts/svg-use-firefox-spec/">
+  <link rel="alternate" type="application/rss+xml" title="Kevin Mirco Hardt" href="https://mircohardt.github.io/feed.xml">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="Interactive SVG &lt;use&gt; Tiles: Chrome Worked, Firefox Failed, and the Spec Sides with Firefox">
+  <meta property="og:description" content="Why JS listeners on SVG &lt;use&gt;-referenced shapes worked in Chrome, failed in Firefox, how cloneNode(true) fixed it, and why SVG 2 now sides with Firefox.">
+  <meta property="og:url" content="https://mircohardt.github.io/posts/svg-use-firefox-spec/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:creator" content="@MircoHardt">
+  <link rel="stylesheet" href="../../style.css">
+</head>
+<body>
+  <div class="wrap">
+    <header class="site-header">
+      <a class="site-title" href="../../">Kevin Mirco Hardt</a>
+      <nav class="site-nav" aria-label="Links">
+        <a href="../../">Home</a>
+        <a href="https://github.com/mircohardt">GitHub</a>
+        <a href="https://www.linkedin.com/in/kevin-mirco-hardt/">LinkedIn</a>
+        <a href="https://x.com/MircoHardt">X</a>
+        <a href="../../feed.xml">RSS</a>
+      </nav>
+    </header>
+
+    <main>
+      <article>
+        <h1>Interactive SVG <code>&lt;use&gt;</code> Tiles: Chrome Worked, Firefox Failed, and the Spec Sides with Firefox</h1>
+        <p class="post-meta">
+          <time datetime="2026-12-29">2026-12-29</time>
+        </p>
+
+        <p>In late 2023, while I was still in university, I worked on a project that needed a 2x2 grid of mirrored interactive SVG tiles. Each tile contained several vector sub-shapes. When a user clicked any sub-shape in any tile, that same sub-shape had to update its fill across all four tiles.</p>
+
+        <p>My first approach used <code>&lt;use&gt;</code>. It worked in Chrome right away and failed silently in Firefox, so I replaced it with a <code>cloneNode(true)</code> workaround and moved on. I am writing this up now because the SVG 2 specification changes in late 2026 gave that bug a second chapter: the web standard is moving toward Firefox and away from Chrome.</p>
+
+        <h2>The setup</h2>
+
+        <p>SVG <code>&lt;use&gt;</code> looks like the right tool for mirrored tiles. You define one template group inside <code>&lt;defs&gt;</code>, mirror it with four <code>&lt;use&gt;</code> elements, and share the <code>&lt;pattern&gt;</code> fills in <code>&lt;defs&gt;</code>.</p>
+
+        <pre><code>&lt;svg id="board" viewBox="0 0 200 200"&gt;
+  &lt;defs&gt;
+    &lt;pattern id="stripe-a" width="8" height="8" patternUnits="userSpaceOnUse"&gt;
+      &lt;rect width="8" height="8" fill="#2b59c3" /&gt;
+      &lt;path d="M0 8 L8 0" stroke="#ffffff" stroke-width="1.5" /&gt;
+    &lt;/pattern&gt;
+    &lt;pattern id="stripe-b" width="8" height="8" patternUnits="userSpaceOnUse"&gt;
+      &lt;rect width="8" height="8" fill="#d95d39" /&gt;
+      &lt;circle cx="4" cy="4" r="1.5" fill="#ffffff" /&gt;
+    &lt;/pattern&gt;
+
+    &lt;g id="tile-template"&gt;
+      &lt;polygon points="0,0 100,0 50,50" fill="url(#stripe-a)" /&gt;
+      &lt;polygon points="100,0 100,100 50,50" fill="url(#stripe-a)" /&gt;
+      &lt;polygon points="100,100 0,100 50,50" fill="url(#stripe-a)" /&gt;
+      &lt;polygon points="0,100 0,0 50,50" fill="url(#stripe-a)" /&gt;
+    &lt;/g&gt;
+  &lt;/defs&gt;
+
+  &lt;use href="#tile-template" x="0" y="0" /&gt;
+  &lt;use href="#tile-template" x="100" y="0" /&gt;
+  &lt;use href="#tile-template" x="0" y="100" /&gt;
+  &lt;use href="#tile-template" x="100" y="100" /&gt;
+&lt;/svg&gt;</code></pre>
+
+        <p>I attached <code>pointerdown</code> listeners directly to the <code>&lt;polygon&gt;</code> elements inside <code>#tile-template</code>:</p>
+
+        <pre><code>const templateShapes = document.querySelectorAll("#tile-template polygon");
+
+for (const shape of templateShapes) {
+  shape.addEventListener("pointerdown", (event) =&gt; {
+    const nextFill =
+      shape.getAttribute("fill") === "url(#stripe-a)"
+        ? "url(#stripe-b)"
+        : "url(#stripe-a)";
+    shape.setAttribute("fill", nextFill);
+    console.log(event.target);
+  });
+}</code></pre>
+
+        <p>In Chrome, this worked on the first try. Clicking a polygon in any <code>&lt;use&gt;</code> tile ran the listener, changed the fill on the template shape, and updated all four mirrored tiles at once.</p>
+
+        <h2>What failed in Firefox</h2>
+
+        <p>When I opened the same page in Firefox, clicking the <code>&lt;use&gt;</code> tiles did nothing. The <code>pointerdown</code> listeners on <code>#tile-template polygon</code> never fired.</p>
+
+        <p>A clean-room test across engines showed three different behaviors for JS-registered <code>pointerdown</code> listeners on <code>&lt;use&gt;</code>-referenced shapes:</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Browser</th>
+                <th>Listener fires on <code>&lt;use&gt;</code> click?</th>
+                <th><code>event.target</code></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Chrome 159 / 162</td>
+                <td>Yes</td>
+                <td>Leaks the shadow node inside the <code>&lt;use&gt;</code> tree</td>
+              </tr>
+              <tr>
+                <td>Safari 27.3</td>
+                <td>Yes</td>
+                <td>Retargeted to the <code>&lt;use&gt;</code> element</td>
+              </tr>
+              <tr>
+                <td>Firefox</td>
+                <td>No</td>
+                <td>Not fired (<a href="https://bugzilla.mozilla.org/show_bug.cgi?id=704096">Bugzilla 704096</a>, <a href="https://bugzilla.mozilla.org/show_bug.cgi?id=1458481">1458481</a>)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Firefox has blocked JS-registered listeners on <code>&lt;use&gt;</code>-referenced elements for years (tracked in <a href="https://bugzilla.mozilla.org/show_bug.cgi?id=704096">Bugzilla 704096</a> and <a href="https://bugzilla.mozilla.org/show_bug.cgi?id=1458481">Bugzilla 1458481</a>). Chrome not only fired the listener, it also exposed the internal shadow node through <code>event.target</code>.</p>
+
+        <h2>Why quick host-level workarounds fail</h2>
+
+        <p>My next thought was to move the <code>pointerdown</code> listener onto each <code>&lt;use&gt;</code> element and inspect what the pointer hit.</p>
+
+        <p>That does not work either. A <code>&lt;use&gt;</code> element renders its referenced subtree inside a closed shadow tree. Because the shadow tree is closed:</p>
+
+        <ul>
+          <li>A listener on <code>&lt;use&gt;</code> receives <code>&lt;use&gt;</code> as <code>event.target</code>, not the clicked <code>&lt;polygon&gt;</code> inside it.</li>
+          <li><code>document.elementsFromPoint(clientX, clientY)</code> stops at the <code>&lt;use&gt;</code> host and does not return the internal sub-shapes.</li>
+        </ul>
+
+        <p>Unless you re-implement geometric hit-testing in JavaScript from pointer coordinates, you cannot recover which sub-shape inside <code>&lt;use&gt;</code> received the click.</p>
+
+        <h2>The workaround: light-DOM clones and shared <code>&lt;defs&gt;</code></h2>
+
+        <p>I removed <code>&lt;use&gt;</code> for the interactive tile instances and replaced it with light-DOM clones created with <code>cloneNode(true)</code>.</p>
+
+        <p>The key detail is that the <code>&lt;pattern&gt;</code> definitions stay inside <code>&lt;defs&gt;</code>. Every cloned tile still references <code>url(#stripe-a)</code> and <code>url(#stripe-b)</code>, so the browser shares the paint definitions instead of duplicating them. Only the tile geometry nodes live in the light DOM.</p>
+
+        <pre><code>const svg = document.getElementById("board");
+const template = document.getElementById("tile-template");
+const offsets = [
+  [0, 0],
+  [100, 0],
+  [0, 100],
+  [100, 100],
+];
+
+const tiles = offsets.map(([x, y]) =&gt; {
+  const tile = template.cloneNode(true);
+  tile.removeAttribute("id");
+  tile.setAttribute("transform", `translate(${x}, ${y})`);
+  svg.appendChild(tile);
+  return Array.from(tile.querySelectorAll("polygon"));
+});
+
+function setShapeFill(index, fill) {
+  for (const tileShapes of tiles) {
+    tileShapes[index].setAttribute("fill", fill);
+  }
+}
+
+for (const tileShapes of tiles) {
+  tileShapes.forEach((shape, index) =&gt; {
+    shape.addEventListener("pointerdown", () =&gt; {
+      const nextFill =
+        shape.getAttribute("fill") === "url(#stripe-a)"
+          ? "url(#stripe-b)"
+          : "url(#stripe-a)";
+      setShapeFill(index, nextFill);
+    });
+  });
+}</code></pre>
+
+        <p>This fixed Firefox immediately and made behavior identical across Chrome, Safari, and Firefox:</p>
+
+        <ul>
+          <li>Every shape is a normal light-DOM element, so <code>pointerdown</code> and <code>event.target</code> behave normally.</li>
+          <li>Fill updates stay in sync across all tiles by shape index.</li>
+          <li>Shared <code>&lt;pattern&gt;</code> definitions stay in <code>&lt;defs&gt;</code>.</li>
+        </ul>
+
+        <p>For a small interactive tile grid, the extra DOM nodes are trivial. You trade automatic <code>&lt;use&gt;</code> mirroring for predictable DOM events.</p>
+
+        <h2>Why the standard now sides with Firefox</h2>
+
+        <p>Back in late 2023, I treated the <code>cloneNode(true)</code> code as a Firefox workaround. Three years later, the standard moved in Firefox's direction.</p>
+
+        <p>In October 2026, SVG 2 Section 5.5.2 (<a href="https://github.com/w3c/svgwg/issues/1213"><code>w3c/svgwg#1213</code></a>) formalized <code>&lt;use&gt;</code> shadow trees as closed. Closed encapsulation does not mix well with propagating JS event listeners from a referenced template element into cloned shadow trees.</p>
+
+        <p>Following that change, standards and browser work went further:</p>
+
+        <ul>
+          <li><a href="https://github.com/w3c/svgwg/issues/1211"><code>w3c/svgwg#1211</code></a> and <a href="https://github.com/web-platform-tests/wpt/pull/66473"><code>WPT PR #66473</code></a> (December 2026) move to remove referenced-element event listeners inside <code>&lt;use&gt;</code> shadow trees.</li>
+          <li>Chromium opened <a href="https://crbug.com/595258068"><code>crbug.com/595258068</code></a> and added UseCounters <code>6173</code> and <code>6174</code> to measure usage before changing behavior.</li>
+          <li>Firefox 162 already passes the tentative JS-listener Web Platform Test, and Firefox 164 Nightly passes both the JS-listener and inline-handler tests.</li>
+        </ul>
+
+        <p>Chrome's behavior is legacy behavior that the specification is removing.</p>
+
+        <h2>Practical takeaway</h2>
+
+        <p>Use <code>&lt;use&gt;</code> when you need static visual reuse or whole-host interactions where the <code>&lt;use&gt;</code> element itself is the target.</p>
+
+        <p>If users must click individual sub-shapes inside repeated SVG tiles, do not attach listeners to <code>&lt;use&gt;</code>-referenced template elements. Clone the tile geometry into the light DOM with <code>cloneNode(true)</code>, keep shared <code>&lt;pattern&gt;</code> resources in <code>&lt;defs&gt;</code>, and sync state by shape index. It works in every browser today and will not break when Chromium and WebKit drop referenced-element listeners in <code>&lt;use&gt;</code> shadow trees.</p>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <a href="../../">All posts</a>
+      <a href="../../feed.xml">RSS Feed</a>
+    </footer>
+  </div>
+</body>
+</html>
